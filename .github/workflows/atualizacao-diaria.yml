@@ -8,7 +8,15 @@ on:
         required: false
         type: string
   schedule:
+    # Rodada diaria de sempre (o agendador do GitHub costuma atrasar muitas horas).
     - cron: "30 11 * * 1-6"
+    # Dias 1 a 5: varias tentativas de madrugada (00:23, 02:07, 04:13 e 06:41 em Fortaleza) em minutos fora de pico, para que a
+    # formacao da carteira do mes fique pronta antes da abertura do mercado (13:00 UTC). O script e idempotente: com a carteira
+    # do mes ja formada, so atualiza o parcial.
+    - cron: "23 3 1-5 * *"
+    - cron: "7 5 1-5 * *"
+    - cron: "13 7 1-5 * *"
+    - cron: "41 9 1-5 * *"
 
 permissions:
   contents: write
@@ -47,7 +55,9 @@ jobs:
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "Atualiza carteira diaria"
-          file_pattern: |
+          # ATENCAO: a acao so le a PRIMEIRA linha de file_pattern; por isso os padroes ficam numa unica linha (separados por espaco).
+          # Com um bloco de varias linhas, so output/excel/*.xlsx era commitado e a ativacao do mes (output/production/*.json) se perdia.
+          file_pattern: >-
             carteira_mensal/output/excel/*.xlsx
             carteira_mensal/output/excel/arrojado/*.xlsx
             carteira_mensal/output/production/*.json
