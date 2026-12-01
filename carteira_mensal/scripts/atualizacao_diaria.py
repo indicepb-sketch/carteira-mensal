@@ -139,6 +139,23 @@ def ensure_monthly_report(month: str, perfil: str | None = None) -> None:
         print(f"[aviso] relatorio PDF de {previous} nao gerado ({exc}); nova tentativa no proximo agendamento.")
 
 
+def ensure_current_month_report(month: str, perfil: str | None = None) -> None:
+    """Gera o PDF do mes corrente (carteira recomendada) assim que a carteira do mes e formada, se ainda nao existir.
+
+    O relatorio nasce 'parcial' (o resultado entra quando a parcial oficial existir) e e substituido pelo final no fechamento
+    (ensure_monthly_report). Nao e regerado todo dia de proposito: cada PDF tem ~2 MB e inflaria o repositorio.
+    Falhas nao interrompem a atualizacao diaria; nova tentativa no proximo agendamento.
+    """
+    stem = f"carteira_recomendada_{month.replace('-', '_')}"
+    folder = _pdf(perfil)
+    if (folder / f"{stem}.pdf").exists() or (folder / f"{stem}_parcial.pdf").exists():
+        return
+    try:
+        run_command([sys.executable, "scripts/gerar_relatorio_mensal.py", "--mes", month, "--perfil", profiles.normalize(perfil)])
+    except subprocess.CalledProcessError as exc:
+        print(f"[aviso] relatorio PDF de {month} nao gerado ({exc}); nova tentativa no proximo agendamento.")
+
+
 def update_profile(month: str, perfil: str, force_forward: bool) -> Path:
     """Forma (se faltar), ativa e atualiza o parcial da carteira de um perfil."""
     active_path = _production(perfil) / "active.json"
@@ -161,6 +178,7 @@ def update_profile(month: str, perfil: str, force_forward: bool) -> Path:
 
     close_previous_month(month, perfil)
     ensure_monthly_report(month, perfil)
+    ensure_current_month_report(month, perfil)
 
     partial_cmd = [sys.executable, "scripts/forward_partial.py", "--mes", month, "--perfil", perfil, "--arquivo", str(forward),
                    "--allow-network", "--cdi-auto"]

@@ -47,3 +47,28 @@ def test_close_previous_month_skips_when_closed_and_survives_failure(tmp_path, m
     calls.clear()
     daily.close_previous_month("2026-11")
     assert calls == []
+
+
+def test_current_month_report_is_generated_once_and_survives_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(daily, "ROOT", tmp_path)
+    calls = []
+    monkeypatch.setattr(daily, "run_command", lambda args: calls.append(args))
+    daily.ensure_current_month_report("2026-12")
+    assert len(calls) == 1 and calls[0][-4:] == ["--mes", "2026-12", "--perfil", "moderado"]
+    daily.ensure_current_month_report("2026-12", "arrojado")
+    assert calls[1][-1] == "arrojado"
+    pdf_dir = tmp_path / "output" / "pdf"
+    pdf_dir.mkdir(parents=True)
+    (pdf_dir / "carteira_recomendada_2026_12_parcial.pdf").write_bytes(b"%PDF")
+    daily.ensure_current_month_report("2026-12")                   # ja existe (parcial): nao regera
+    assert len(calls) == 2
+    (pdf_dir / "carteira_recomendada_2026_12_parcial.pdf").unlink()
+    (pdf_dir / "carteira_recomendada_2026_12.pdf").write_bytes(b"%PDF")
+    daily.ensure_current_month_report("2026-12")                   # ja existe (final): nao regera
+    assert len(calls) == 2
+
+    def failing(args):
+        raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(daily, "run_command", failing)
+    daily.ensure_current_month_report("2027-01")                   # falha nao derruba a atualizacao diaria
