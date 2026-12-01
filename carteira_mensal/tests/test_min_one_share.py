@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import forward_test as ft  # noqa: E402
-from production_registry import load_active  # noqa: E402
+from production_registry import load_active, load_month  # noqa: E402
 
 
 def frame(rows):
@@ -50,7 +50,7 @@ def test_rule_applies_from_the_v3_effective_month_only():
 
 
 def test_official_november_portfolio_only_has_buyable_positions():
-    path, manifest = load_active(ROOT)
+    path, manifest = load_month("2026-11", ROOT)
     assert manifest["month"] == "2026-11" and manifest["version"] == "forward-13b-v7"
     carteira = pd.read_excel(path, sheet_name="Carteira Aplicada")
     stocks = carteira[carteira["ticker"] != "CDI"]
@@ -61,3 +61,15 @@ def test_official_november_portfolio_only_has_buyable_positions():
     assert "posicoes_removidas_por_inviabilidade" in summary and summary["regra_pesos"].startswith("minima variancia")
     assert "FLRY3.SA" not in str(summary["posicoes_removidas_por_inviabilidade"])      # com os pesos da v4 o FLRY3 comporta mais de 1 acao
     assert pd.read_excel(path, sheet_name="Validacao")["ok"].all()
+
+
+def test_active_portfolio_of_each_profile_only_has_buyable_positions():
+    for perfil in (None, "arrojado"):
+        path, manifest = load_active(ROOT, perfil)
+        assert manifest["version"] == "forward-13b-v7" and manifest["month"] >= "2026-11"
+        carteira = pd.read_excel(path, sheet_name="Carteira Aplicada")
+        stocks = carteira[carteira["ticker"] != "CDI"]
+        shares = np.floor(stocks["peso_recomendado"] * 10_000.0 / stocks["preco_entrada_fechamento_mes_anterior"])
+        assert (shares >= 1).all()
+        assert carteira["peso_recomendado"].sum() == pytest.approx(1.0)
+        assert pd.read_excel(path, sheet_name="Validacao")["ok"].all()

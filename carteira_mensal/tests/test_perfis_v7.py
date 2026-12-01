@@ -6,7 +6,7 @@ import pytest
 
 import forward_test as ft
 import perfil as profiles
-from production_registry import activate_month, load_active, load_methodology
+from production_registry import activate_month, load_active, load_methodology, load_month
 from test_production_registry import candidate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,8 +76,8 @@ def test_arrojado_portfolio_is_registered_apart_from_the_moderate_one(tmp_path):
 def test_official_november_portfolios_of_both_profiles_share_the_stocks_and_differ_only_in_exposure():
     import pandas as pd
 
-    moderate_path, moderate = load_active(ROOT)
-    arrojado_path, arrojado = load_active(ROOT, "arrojado")
+    moderate_path, moderate = load_month("2026-11", ROOT)
+    arrojado_path, arrojado = load_month("2026-11", ROOT, "arrojado")
     assert moderate["version"] == arrojado["version"] == "forward-13b-v7" and moderate["month"] == arrojado["month"] == "2026-11"
     assert arrojado["perfil"] == "arrojado" and "perfil" not in moderate
     assert moderate_path.parent == profiles.excel_dir("moderado", ROOT) and arrojado_path.parent == profiles.excel_dir("arrojado", ROOT)
