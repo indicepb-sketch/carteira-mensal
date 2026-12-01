@@ -55,7 +55,9 @@ jobs:
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "Atualiza carteira diaria"
-          file_pattern: |
+          # ATENCAO: a acao so le a PRIMEIRA linha de file_pattern; por isso os padroes ficam numa unica linha (separados por espaco).
+          # Com um bloco de varias linhas, so output/excel/*.xlsx era commitado e a ativacao do mes (output/production/*.json) se perdia.
+          file_pattern: >-
             carteira_mensal/output/excel/*.xlsx
             carteira_mensal/output/excel/arrojado/*.xlsx
             carteira_mensal/output/production/*.json
