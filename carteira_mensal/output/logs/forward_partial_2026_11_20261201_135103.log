@@ -1,0 +1,14 @@
+Parcial forward 2026-11
+Arquivo forward usado: carteira_forward_2026_11.xlsx
+Fonte precos: yfinance
+Data entrada: 2026-10-30
+Data de corte comum: 2026-11-30
+Acoes executaveis: 9; peso CDI: 2.09%
+CDI fonte: bcb_sgs_12
+CDI bruto periodo: 0.9694%
+IR CDI: 22.50%; CDI liquido periodo: 0.7513%
+Retorno oficial executavel: -0.42%
+Retorno bruto das recomendacoes (diagnostico): -0.42%
+Retorno IBOV parcial: 6.21%
+Alfa parcial: -6.63%
+Arquivo gerado: /home/runner/work/carteira-mensal/carteira-mensal/carteira_mensal/output/excel/arrojado/parcial_carteira_forward_2026_11_v20261201_135103.xlsx

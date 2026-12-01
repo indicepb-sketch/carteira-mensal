@@ -1,0 +1,9 @@
+{
+  "activated_at_utc": "2026-12-01T13:50:45.425453+00:00",
+  "file": "carteira_forward_2026_12.xlsx",
+  "formation_date": "2026-12-01",
+  "month": "2026-12",
+  "selection_cutoff": "2026-11-30",
+  "sha256": "3ddd3108384c545850007027c8e9dbc3665776ac4d7a714e4c4024447a6475d1",
+  "version": "forward-13b-v7"
+}
