@@ -563,7 +563,7 @@ def render_start(f,port,capital,min_w,frac):
         st.info('Não há ordens calculadas para o valor informado.')
     else:
         columns=['Ativo','Quantidade','Valor estimado','Peso final','Preco','Empresa']
-        st.dataframe(orders[columns].rename(columns={'Preco':'Preço ref.','Valor estimado':'Valor planejado','Peso final':'Peso'}),hide_index=True,use_container_width=True)
+        st.dataframe(orders[columns].rename(columns={'Preco':'Preço ref.','Valor estimado':'Valor planejado','Peso final':'Peso'}),hide_index=True,use_container_width=True,key=K('tabela_ordens'))
     st.download_button('Baixar carteira-base do modelo',key=K('baixar_carteira'),data=f.forward.read_bytes(),file_name=f.forward.name,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',icon=':material/download:',help='Arquivo oficial da seleção; não inclui ajustes do valor simulado acima.')
     if not removed.empty:
         names=', '.join(removed['ticker'].astype(str).str.replace('.SA','',regex=False))
@@ -580,7 +580,7 @@ def render_start(f,port,capital,min_w,frac):
         st.write(f'Mercado: {ff.get("regime_mercado") or "-"}. Seleção: {str(ff.get("sinal_usado") or "-").replace("_"," ").lower()}.')
         sfig=sector_exposure_chart(ex)
         if sfig is not None:
-            st.plotly_chart(sfig,use_container_width=True)
+            st.plotly_chart(sfig,use_container_width=True,key=K('grafico_setores'))
     with st.expander('Detalhe de uma ação'):
         render_assets(port,capital,min_w,frac)
 def practical_partial_return(ex,ps,assets):
@@ -607,7 +607,7 @@ def render_tracking(f,port,capital,min_w,frac):
         t=pd.DataFrame({'Ativo':pa.get('ticker'),'Peso real':pa.get('peso_executavel'),'Quantidade':pa.get('quantidade'),'Preco entrada':pa.get('preco_entrada'),'Preco atual':pa.get('preco_atual'),'Resultado':pa.get('retorno_pratico'),'Impacto':pa.get('contribuicao_pratica')})
         for c in ['Peso real','Resultado','Impacto']: t[c]=t[c].map(pct)
         for c in ['Preco entrada','Preco atual']: t[c]=t[c].map(money)
-        t['Quantidade']=t['Quantidade'].map(lambda x:'-' if pd.isna(x) else str(int(x))); st.dataframe(t,hide_index=True,use_container_width=True)
+        t['Quantidade']=t['Quantidade'].map(lambda x:'-' if pd.isna(x) else str(int(x))); st.dataframe(t,hide_index=True,use_container_width=True,key=K('tabela_detalhe'))
 def render_assets(port,capital,min_w,frac):
     ex,removed,_=executable_portfolio(port,capital,min_w,frac); stocks=ex[~ex.apply(is_cdi,axis=1)].copy() if not ex.empty else pd.DataFrame()
     if stocks.empty: st.info('Nao ha acoes compraveis.'); return
@@ -654,7 +654,7 @@ def render_previous_portfolios(f):
     hist['mes']=hist['mes'].astype(str).str[:7]; selected=st.selectbox('Escolha o mes',sorted(hist['mes'].dropna().unique(),reverse=True),key=K('mes_anterior')); rows=hist[hist['mes'].eq(selected)].copy(); p=perf[perf['mes'].astype(str).str[:7].eq(selected)].head(1)
     if not p.empty:
         r=p.iloc[0].to_dict(); a,b,c,d=st.columns(4); a.metric('Carteira',pct(r.get('retorno_modelo'))); b.metric('IBOV',pct(r.get('retorno_expost_ibov'))); c.metric('CDI liquido',pct(r.get('retorno_cdi_liquido_periodo'))); d.metric('Diferenca vs IBOV',pct(r.get('alfa')))
-    st.dataframe(previous_portfolio_table(rows),hide_index=True,use_container_width=True)
+    st.dataframe(previous_portfolio_table(rows),hide_index=True,use_container_width=True,key=K('tabela_anteriores'))
 PROFILE_COLORS={'moderado':'#2f80ed','arrojado':'#a855f7'}
 def cumulative_profiles(dfs:dict[str,pd.DataFrame]):
     """Evolucao acumulada dos perfis no MESMO grafico, com IBOV e CDI liquido (iguais nos dois perfis) como referencia."""
@@ -741,7 +741,7 @@ def render_history_compare(perfis,fs,capital,min_w,frac):
     render_risk_indicators(dfs)
     st.subheader('Evolução acumulada')
     fig=cumulative_profiles(dfs)
-    if fig is not None: st.plotly_chart(fig,use_container_width=True)
+    if fig is not None: st.plotly_chart(fig,use_container_width=True,key='grafico_acumulado_perfis')
     names={profiles.display_name(perfil):perfil for perfil in perfis}
     chosen=names[st.radio('Perfil da tabela de rentabilidade histórica',list(names),horizontal=True,key='perfil_tabela_historica')]
     html=historical_calendar_html(dfs[chosen],previous[chosen][1] if previous[chosen][0] else None)
@@ -755,13 +755,13 @@ def render_history_compare(perfis,fs,capital,min_w,frac):
         for tab,perfil in zip(st.tabs([profiles.display_name(perfil) for perfil in perfis]),perfis):
             with tab:
                 view=formatted(dfs[perfil]); cols=[c for c in labels if c in view.columns and c!='bateu_ibov' or c=='bateu_ibov' and 'bateu_ibov' in view.columns]
-                st.dataframe(view[cols].rename(columns=labels),hide_index=True,use_container_width=True,height=520)
+                st.dataframe(view[cols].rename(columns=labels),hide_index=True,use_container_width=True,key=f'tabela_mensal_{perfil}',height=520)
     audit_labels={'mes':'Mes','tipo_regime_expost':'Regime realizado','regime_previsto_norm':'Regime previsto','data_inicio_performance':'Inicio performance','data_avaliacao':'Fim performance'}
     first_view=formatted(next(iter(dfs.values()))); audit_cols=[c for c in audit_labels if c in first_view.columns]
     if audit_cols:
         with st.expander('Auditoria tecnica'):
             for tab,perfil in zip(st.tabs([profiles.display_name(perfil) for perfil in perfis]),perfis):
-                with tab: st.dataframe(formatted(dfs[perfil])[audit_cols].rename(columns=audit_labels),hide_index=True,use_container_width=True)
+                with tab: st.dataframe(formatted(dfs[perfil])[audit_cols].rename(columns=audit_labels),hide_index=True,use_container_width=True,key=f'tabela_auditoria_{perfil}')
 def render_history(f,capital,min_w,frac):
     st.subheader('Histórico do modelo executável'); df=monthly(f,capital,min_w,frac)
     st.caption('Histórico de jan/2020 a out/2026 refeito pela metodologia vigente aplicada retroativamente: é um backtest, não desempenho operado. A metodologia vigente foi escolhida após testes sobre estes mesmos meses.')
@@ -798,7 +798,7 @@ def render_history(f,capital,min_w,frac):
     st.subheader('Evolução acumulada')
     fig=cumulative(df)
     if fig is not None:
-        st.plotly_chart(fig,use_container_width=True)
+        st.plotly_chart(fig,use_container_width=True,key=K('grafico_acumulado'))
     html=historical_calendar_html(df,previous_ps if previous_path else None)
     if html:
         st.markdown(html,unsafe_allow_html=True)
@@ -807,11 +807,11 @@ def render_history(f,capital,min_w,frac):
     cols=[c for c in ['mes','peso_acoes_executavel','peso_cdi_executavel','retorno_modelo','retorno_expost_ibov','retorno_cdi_liquido_periodo','alfa','bateu_ibov'] if c in view.columns]
     labels={'mes':'Mes','peso_acoes_executavel':'Acoes','peso_cdi_executavel':'CDI','retorno_modelo':'Carteira','retorno_expost_ibov':'IBOV no mes','retorno_cdi_liquido_periodo':'CDI liquido','alfa':'Diferenca vs IBOV','bateu_ibov':'Bateu IBOV'}
     with st.expander('Ver detalhamento mensal em linhas'):
-        st.dataframe(view[cols].rename(columns=labels),hide_index=True,use_container_width=True,height=520)
+        st.dataframe(view[cols].rename(columns=labels),hide_index=True,use_container_width=True,key=K('tabela_mensal'),height=520)
     audit_cols=[c for c in ['mes','tipo_regime_expost','regime_previsto_norm','data_inicio_performance','data_avaliacao'] if c in view.columns]
     if audit_cols:
         with st.expander('Auditoria tecnica'):
-            st.dataframe(view[audit_cols].rename(columns={'mes':'Mes','tipo_regime_expost':'Regime realizado','regime_previsto_norm':'Regime previsto','data_inicio_performance':'Inicio performance','data_avaliacao':'Fim performance'}),hide_index=True,use_container_width=True,height=360)
+            st.dataframe(view[audit_cols].rename(columns={'mes':'Mes','tipo_regime_expost':'Regime realizado','regime_previsto_norm':'Regime previsto','data_inicio_performance':'Inicio performance','data_avaliacao':'Fim performance'}),hide_index=True,use_container_width=True,key=K('tabela_auditoria'),height=360)
 def render_method():
     st.write('A plataforma mostra a versão executável do modelo: quantidade inteira de ações, exclusão de posições pequenas e saldo em CDI líquido. A simulação usa preços de referência; não é uma ordem executada.')
 def monthly_report_files()->list[Path]:
