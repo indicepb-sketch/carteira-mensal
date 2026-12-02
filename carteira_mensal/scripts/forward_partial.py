@@ -325,18 +325,27 @@ def main() -> None:
     if prices.empty:
         raise RuntimeError("Cotacoes indisponiveis; parcial oficial nao publicada")
     cdi_gross, cdi_daily, cdi_source = fetch_cdi_gross_return(entry_date + pd.Timedelta(days=1), requested_date)
+    if cdi_daily.empty and not closing_past_month:
+        # primeiros dias do mes: ainda nao ha CDI oficial do periodo; a ultima taxa publicada (antes da entrada) serve de base para a estimativa
+        _, prior, prior_source = fetch_cdi_gross_return(entry_date - pd.Timedelta(days=10), entry_date)
+        if not prior.empty:
+            cdi_daily, cdi_source = prior, prior_source
     if cdi_daily.empty:
         if cdi_publication_pending(mes_key, requested_date, args.data_avaliacao is not None):
             print(f"CDI do periodo {mes_key} ainda nao publicado pelo BCB; parcial nao gerada. Nova tentativa no proximo agendamento.")
             return
         raise RuntimeError("CDI oficial indisponivel; parcial nao publicada")
-    estimated_days = 0
     if not closing_past_month:       # fechamento de mes usa so CDI oficial; o parcial do mes aberto pode estimar os ultimos pregoes
         price_end = min(pd.Timestamp(prices[t].dropna().index.max()).normalize() for t in tickers + ["^BVSP"] if t in prices)
-        cdi_daily, estimated_days = extend_cdi_with_last_rate(cdi_daily, prices["^BVSP"].dropna().index, min(requested_date, price_end))
+        cdi_daily, _ = extend_cdi_with_last_rate(cdi_daily, prices["^BVSP"].dropna().index, min(requested_date, price_end))
     else:
         cdi_daily = cdi_daily.assign(estimado=False)
     official_cdi_end = pd.Timestamp(cdi_daily.loc[~cdi_daily["estimado"], "data"].max()).normalize()
+    cdi_daily = cdi_daily.loc[cdi_daily["data"].gt(entry_date)].copy()          # so os dias do periodo da carteira
+    if cdi_daily.empty:
+        print(f"Ainda nao ha pregao de {mes_key} apos a entrada; parcial nao gerada. Nova tentativa no proximo agendamento.")
+        return
+    estimated_days = int(cdi_daily.loc[cdi_daily["data"].le(requested_date), "estimado"].sum())
     today = min(requested_date, pd.Timestamp(cdi_daily["data"].max()).normalize())
     if today <= entry_date or today.month != month or today.year != year:
         raise RuntimeError("CDI ainda nao possui data util no mes da carteira")
