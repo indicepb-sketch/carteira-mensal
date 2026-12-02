@@ -217,6 +217,16 @@ def test_official_partial_uses_last_trading_day_estimating_pending_cdi_and_execu
     assert summary["retorno_carteira_parcial_aplicada"] == summary["retorno_modelo_executavel"]
     assert summary["retorno_bruto_recomendacoes_diagnostico"] != summary["retorno_modelo_executavel"]
 
+    # serie diaria: parte de zero na entrada e o ultimo dia reproduz exatamente o numero oficial
+    series = pd.read_excel(output, sheet_name="Serie Diaria")
+    assert series["data"].dt.strftime("%Y-%m-%d").tolist() == ["2026-09-30", "2026-10-02", "2026-10-05"]
+    assert series.iloc[0][["retorno_modelo", "retorno_ibov", "retorno_cdi_liquido"]].tolist() == [0, 0, 0]
+    last = series.iloc[-1]
+    assert last["retorno_modelo"] == pytest.approx(summary["retorno_modelo_executavel"])
+    assert last["retorno_ibov"] == pytest.approx(summary["retorno_ibov_parcial"])
+    assert last["retorno_cdi_liquido"] == pytest.approx(summary["retorno_cdi_liquido_periodo"])
+    assert series["cdi_estimado"].astype(bool).tolist() == [False, False, True]
+
     # primeiro dia do mes: nenhum CDI oficial no periodo; usa a ultima taxa publicada antes da entrada, marcada como estimada
     prior = pd.DataFrame({"data": pd.to_datetime(["2026-09-29", "2026-09-30"]), "cdi_diario_pct": [.04, .04],
                           "cdi_diario_decimal": [.0004, .0004]})

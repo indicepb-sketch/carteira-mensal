@@ -594,6 +594,56 @@ def checked_partial_return(ex,ps,assets,capital,min_w,frac):
         if np.isnan(result) or np.isnan(frozen) or not np.isclose(result,frozen,atol=1e-9,rtol=0):
             raise ValueError('Parcial executavel diverge do arquivo oficial; painel bloqueado ate reconciliacao')
     return result,details
+DAILY_FIRST_MONTH='2026-12'      # o acompanhamento diario comeca em dezembro/2026
+def daily_series(month:str)->pd.DataFrame:
+    """Serie diaria (aba 'Serie Diaria') da parcial oficial mais recente do mes, do perfil ativo."""
+    try:
+        manifest=json.loads((production_dir()/f'{month}.json').read_text(encoding='utf-8'))
+        path=latest_official_partial(month,manifest['file'],manifest['version'])
+        if path is None: return pd.DataFrame()
+        frame=pd.read_excel(path,sheet_name='Serie Diaria')
+    except (OSError,ValueError,KeyError): return pd.DataFrame()
+    frame['data']=pd.to_datetime(frame['data']); return frame
+def daily_months(perfis)->list[str]:
+    months=set()
+    for perfil in perfis:
+        with_profile(perfil,lambda: months.update(p.stem for p in production_dir().glob('20??-??.json') if p.stem>=DAILY_FIRST_MONTH and not daily_series(p.stem).empty))
+    return sorted(months,reverse=True)
+def daily_chart(series:dict[str,pd.DataFrame],capital:float):
+    """Retorno acumulado dia a dia dos perfis, com IBOV e CDI liquido; o valor em reais aparece ao passar o mouse."""
+    series={p:d for p,d in series.items() if d is not None and not d.empty}
+    if go is None or not series: return None
+    fig=go.Figure(); base=max(series.values(),key=len)
+    def add(x,y,name,color,dash='solid'):
+        reais=[money(capital*(1+v)) for v in y]
+        fig.add_trace(go.Scatter(x=x,y=y,mode='lines+markers',name=name,customdata=reais,line=dict(color=color,dash=dash),hovertemplate='%{y:.2%} · %{customdata}'))
+    for perfil,d in series.items(): add(d['data'].dt.strftime('%d/%m'),d['retorno_modelo'],profiles.display_name(perfil),PROFILE_COLORS.get(perfil,'#2f80ed'),'dash' if perfil!=profiles.DEFAULT_PROFILE else 'solid')
+    add(base['data'].dt.strftime('%d/%m'),base['retorno_ibov'],'IBOV','#f97316')
+    add(base['data'].dt.strftime('%d/%m'),base['retorno_cdi_liquido'],'CDI liquido','#16a34a','dot')
+    fig.update_layout(height=380,yaxis_tickformat='.2%',margin=dict(l=10,r=10,t=30,b=10),legend=dict(orientation='h'),template='plotly_dark',hovermode='x unified',xaxis_type='category'); return fig
+def daily_table(d:pd.DataFrame,capital:float)->pd.DataFrame:
+    day=(1+d['retorno_modelo'])/(1+d['retorno_modelo'].shift(1).fillna(0))-1
+    t=pd.DataFrame({'Data':d['data'].dt.strftime('%d/%m/%Y'),'No dia':day.map(pct),'Acumulado':d['retorno_modelo'].map(pct),
+                    'Valor':(capital*(1+d['retorno_modelo'])).map(money),'Ganho/perda':(capital*d['retorno_modelo']).map(money),
+                    'IBOV acumulado':d['retorno_ibov'].map(pct),'CDI líquido acumulado':d['retorno_cdi_liquido'].map(pct),
+                    'Diferença vs IBOV':(d['retorno_modelo']-d['retorno_ibov']).map(pct),
+                    'CDI':np.where(d['cdi_estimado'].astype(bool),'estimado','oficial')})
+    return t.iloc[::-1]
+def render_daily_evolution(perfis,capital):
+    st.subheader('Evolução diária do mês')
+    months=daily_months(perfis)
+    if not months:
+        st.info('O gráfico diário começa em dezembro/2026 e aparece na próxima atualização da parcial.'); return
+    month=st.selectbox('Mês do acompanhamento diário',months,format_func=month_label,key='mes_diario')
+    series={perfil:with_profile(perfil,daily_series,month) for perfil in perfis}
+    fig=daily_chart(series,capital)
+    if fig is not None: st.plotly_chart(fig,use_container_width=True,key='grafico_diario')
+    st.caption(f'Retorno acumulado desde o fechamento do mês anterior. Valores em reais aplicam o percentual a {money(capital)}. Quando um perfil tem a mesma carteira do outro, as linhas se sobrepõem.')
+    shown=[p for p in perfis if not series[p].empty]
+    if any(series[p]['cdi_estimado'].astype(bool).any() for p in shown): st.caption('Há dias com CDI estimado (ainda não publicado pelo Banco Central); o valor oficial os substitui nas próximas atualizações.')
+    with st.expander('Ver dia a dia em tabela'):
+        for tab,perfil in zip(st.tabs([profiles.display_name(p) for p in shown]),shown):
+            with tab: st.dataframe(daily_table(series[perfil],capital),hide_index=True,use_container_width=True,key=f'tabela_diaria_{perfil}')
 def render_tracking(f,port,capital,min_w,frac):
     ps,assets=partial(f); ex,_,_=executable_portfolio(port,capital,min_w,frac); st.subheader('Acompanhamento do mês')
     if not ps:
@@ -853,7 +903,9 @@ def main():
                 with column: section(perfil,fn,*args(perfil))
         else: section(perfis[0],fn,*args(perfis[0]))
     with tabs[0]: side_by_side(render_start,lambda p:(ports[p],capital,min_w,frac))
-    with tabs[1]: side_by_side(render_tracking,lambda p:(ports[p],capital,min_w,frac))
+    with tabs[1]:
+        render_daily_evolution(perfis,capital)
+        side_by_side(render_tracking,lambda p:(ports[p],capital,min_w,frac))
     with tabs[2]:
         if many: render_history_compare(perfis,fs,capital,min_w,frac)       # perfis lado a lado, um grafico, tabela com alternador
         else: section(perfis[0],render_history,capital,min_w,frac)
