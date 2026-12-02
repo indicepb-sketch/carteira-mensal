@@ -217,6 +217,27 @@ def test_official_partial_uses_last_trading_day_estimating_pending_cdi_and_execu
     assert summary["retorno_carteira_parcial_aplicada"] == summary["retorno_modelo_executavel"]
     assert summary["retorno_bruto_recomendacoes_diagnostico"] != summary["retorno_modelo_executavel"]
 
+    # primeiro dia do mes: nenhum CDI oficial no periodo; usa a ultima taxa publicada antes da entrada, marcada como estimada
+    prior = pd.DataFrame({"data": pd.to_datetime(["2026-09-29", "2026-09-30"]), "cdi_diario_pct": [.04, .04],
+                          "cdi_diario_decimal": [.0004, .0004]})
+    nothing = pd.DataFrame(columns=["data", "cdi_diario_pct", "cdi_diario_decimal"])
+    monkeypatch.setattr(forward_partial, "fetch_cdi_gross_return", lambda start, end: (
+        (np.nan, nothing, "sem_dados_bcb_sgs_12") if start > pd.Timestamp("2026-09-30") else (.0008, prior, "bcb_sgs_12")))
+    first_dir = tmp_path / "primeiro_dia"
+    first_dir.mkdir()
+    monkeypatch.setattr(forward_partial, "EXCEL_DIR", first_dir)
+    forward_partial.main()
+    first = next(first_dir.glob("parcial_carteira_forward_2026_10_v*.xlsx"))
+    frame = pd.read_excel(first, sheet_name="Resumo Parcial")
+    values = dict(zip(frame["metrica"], frame["valor"]))
+    assert values["data_avaliacao_parcial"] == "2026-10-05" and values["cdi_pregoes_estimados"] == 2
+    assert values["cdi_oficial_ate"] == "2026-09-30" and values["status"] == "parcial_mes_em_andamento"
+    daily = pd.read_excel(first, sheet_name="CDI Diario")
+    assert daily["estimado"].all() and daily["data"].min() > pd.Timestamp("2026-09-30")
+    assert daily["cdi_diario_decimal"].tolist() == [.0004, .0004]
+    monkeypatch.setattr(forward_partial, "EXCEL_DIR", tmp_path)
+    monkeypatch.setattr(forward_partial, "fetch_cdi_gross_return", lambda start, end: (.00100025, cdi, "bcb_sgs_12"))
+
     broken = prices.drop(columns=["BBB3.SA"])
     monkeypatch.setattr(forward_partial, "download_prices", lambda tickers, start, end: broken)
     with pytest.raises(RuntimeError, match="BBB3.SA"):
