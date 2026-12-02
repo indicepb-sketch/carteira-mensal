@@ -100,6 +100,8 @@ def practical_partial_return(
     out["ticker_key"] = out["ticker"].astype(str).str.upper()
     columns = [name for name in ("ticker_key", "retorno_periodo", "preco_entrada", "preco_atual")
                if name in source.columns]
+    # a carteira executavel ja traz `preco_atual` da formacao: sem remover, o merge criava preco_atual_x/_y e o preco do parcial sumia da tela
+    out = out.drop(columns=[name for name in columns if name != "ticker_key" and name in out.columns])
     out = out.merge(source[columns], on="ticker_key", how="left")
     out["retorno_pratico"] = pd.to_numeric(out["retorno_periodo"], errors="coerce")
     cash = out.apply(is_cdi, axis=1)
