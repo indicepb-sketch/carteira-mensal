@@ -277,6 +277,32 @@ def require_price_on(series: pd.Series, date: pd.Timestamp, ticker: str) -> None
         raise RuntimeError(f"Cotacao de {ticker} ausente em {date.date().isoformat()}; parcial nao publicada")
 
 
+def build_daily_series(executable_assets: pd.DataFrame, prices: pd.DataFrame, cdi_daily: pd.DataFrame,
+                       entry_date: pd.Timestamp, end_date: pd.Timestamp) -> pd.DataFrame:
+    """Evolucao dia a dia da carteira executavel, do IBOV e do CDI liquido, acumulada desde a entrada.
+
+    Usa a MESMA regra do retorno oficial (pesos executaveis, precos ajustados, saldo no CDI liquido de IR), de modo que o
+    ultimo dia reproduz o numero oficial do parcial. A primeira linha e a data de entrada (tudo zero).
+    """
+    weights = executable_assets.set_index(executable_assets["ticker"].astype(str).str.upper())["peso_executavel"].astype(float)
+    stocks = [t for t in weights.index if t != "CDI"]
+    days = [d for d in prices["^BVSP"].dropna().index if entry_date < d <= end_date]
+    ibov_entry, _ = last_price(prices["^BVSP"], entry_date)
+    entry_prices = {t: last_price(prices[t], entry_date)[0] for t in stocks}
+    rows = [{"data": entry_date, "retorno_modelo": 0.0, "retorno_ibov": 0.0, "retorno_cdi_liquido": 0.0, "cdi_estimado": False}]
+    for day in days:
+        period = cdi_daily.loc[cdi_daily["data"].le(day)]
+        gross = float((1.0 + period["cdi_diario_decimal"]).prod() - 1.0)
+        cdi_net = cdi_net_return(gross, entry_date, day)[0]
+        model = float(weights.get("CDI", 0.0)) * cdi_net
+        for ticker in stocks:
+            model += float(weights[ticker]) * (last_price(prices[ticker], day)[0] / entry_prices[ticker] - 1.0)
+        estimated = bool(period["estimado"].any()) if "estimado" in period else False
+        rows.append({"data": day, "retorno_modelo": model, "retorno_ibov": last_price(prices["^BVSP"], day)[0] / ibov_entry - 1.0,
+                     "retorno_cdi_liquido": cdi_net, "cdi_estimado": estimated})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     args = parse_args()
     year, month, mes_key = parse_month(args.mes)
@@ -471,6 +497,7 @@ def main() -> None:
         assets.to_excel(writer, sheet_name="Ativos", index=False)
         executable_assets.to_excel(writer, sheet_name="Carteira Executavel", index=False)
         cdi_daily.to_excel(writer, sheet_name="CDI Diario", index=False)
+        build_daily_series(executable_assets, prices, cdi_daily, entry_date, today).to_excel(writer, sheet_name="Serie Diaria", index=False)
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_path = LOG_DIR / f"forward_partial_{year:04d}_{month:02d}_{datetime.now():%Y%m%d_%H%M%S}.log"
