@@ -609,17 +609,32 @@ def daily_months(perfis)->list[str]:
     for perfil in perfis:
         with_profile(perfil,lambda: months.update(p.stem for p in production_dir().glob('20??-??.json') if p.stem>=DAILY_FIRST_MONTH and not daily_series(p.stem).empty))
     return sorted(months,reverse=True)
-def daily_chart(series:dict[str,pd.DataFrame],capital:float):
+def month_sessions(month:str,observed:Any=())->list[pd.Timestamp]:
+    """Pregoes do mes: dias de semana menos os feriados da B3 (config/feriados_b3.json), mais qualquer dia que tenha dado."""
+    try: holidays={pd.Timestamp(d) for d in json.loads((ROOT/'config'/'feriados_b3.json').read_text(encoding='utf-8'))['datas']}
+    except (OSError,ValueError,KeyError): holidays=set()
+    period=pd.Period(month,freq='M')
+    days={d for d in pd.bdate_range(period.start_time,period.end_time.normalize()) if d not in holidays}
+    days|={pd.Timestamp(d) for d in observed if pd.Timestamp(d).to_period('M')==period}
+    return sorted(days)
+def daily_chart(series:dict[str,pd.DataFrame],capital:float,month:str|None=None):
     """Retorno acumulado dia a dia dos perfis, com IBOV e CDI liquido; o valor em reais aparece ao passar o mouse."""
     series={p:d for p,d in series.items() if d is not None and not d.empty}
     if go is None or not series: return None
     fig=go.Figure(); base=max(series.values(),key=len)
-    def add(x,y,name,color,dash='solid'):
-        reais=[money(capital*(1+v)) for v in y]
-        fig.add_trace(go.Scatter(x=x,y=y,mode='lines+markers',name=name,customdata=reais,line=dict(color=color,dash=dash),hovertemplate='%{y:.2%} · %{customdata}'))
-    for perfil,d in series.items(): add(d['data'].dt.strftime('%d/%m'),d['retorno_modelo'],profiles.display_name(perfil),PROFILE_COLORS.get(perfil,'#2f80ed'),'dash' if perfil!=profiles.DEFAULT_PROFILE else 'solid')
-    add(base['data'].dt.strftime('%d/%m'),base['retorno_ibov'],'IBOV','#f97316')
-    add(base['data'].dt.strftime('%d/%m'),base['retorno_cdi_liquido'],'CDI liquido','#16a34a','dot')
+    # com o mes informado, o eixo traz a entrada e TODOS os pregoes do mes; os dias futuros ficam em branco (nada e projetado)
+    axis=None
+    if month:
+        observed=[d for frame in series.values() for d in frame['data']]
+        entry=min(observed); axis=pd.DatetimeIndex([entry]+[d for d in month_sessions(month,observed) if d>entry])
+    def add(dates,values,name,color,dash='solid'):
+        points=pd.Series(list(values),index=pd.DatetimeIndex(dates))
+        if axis is not None: points=points.reindex(axis)
+        reais=[money(capital*(1+v)) if pd.notna(v) else '-' for v in points]
+        fig.add_trace(go.Scatter(x=points.index.strftime('%d/%m'),y=points.values,mode='lines+markers',name=name,customdata=reais,line=dict(color=color,dash=dash),hovertemplate='%{y:.2%} · %{customdata}'))
+    for perfil,d in series.items(): add(d['data'],d['retorno_modelo'],profiles.display_name(perfil),PROFILE_COLORS.get(perfil,'#2f80ed'),'dash' if perfil!=profiles.DEFAULT_PROFILE else 'solid')
+    add(base['data'],base['retorno_ibov'],'IBOV','#f97316')
+    add(base['data'],base['retorno_cdi_liquido'],'CDI liquido','#16a34a','dot')
     fig.update_layout(height=380,yaxis_tickformat='.2%',margin=dict(l=10,r=10,t=30,b=10),legend=dict(orientation='h'),template='plotly_dark',hovermode='x unified',xaxis_type='category'); return fig
 def daily_table(d:pd.DataFrame,capital:float)->pd.DataFrame:
     day=(1+d['retorno_modelo'])/(1+d['retorno_modelo'].shift(1).fillna(0))-1
@@ -636,9 +651,9 @@ def render_daily_evolution(perfis,capital):
         st.info('O gráfico diário começa em dezembro/2026 e aparece na próxima atualização da parcial.'); return
     month=st.selectbox('Mês do acompanhamento diário',months,format_func=month_label,key='mes_diario')
     series={perfil:with_profile(perfil,daily_series,month) for perfil in perfis}
-    fig=daily_chart(series,capital)
+    fig=daily_chart(series,capital,month)
     if fig is not None: st.plotly_chart(fig,use_container_width=True,key='grafico_diario')
-    st.caption(f'Retorno acumulado desde o fechamento do mês anterior. Valores em reais aplicam o percentual a {money(capital)}. Quando um perfil tem a mesma carteira do outro, as linhas se sobrepõem.')
+    st.caption(f'Retorno acumulado desde o fechamento do mês anterior. Valores em reais aplicam o percentual a {money(capital)}. Quando um perfil tem a mesma carteira do outro, as linhas se sobrepõem. O eixo mostra todos os pregões do mês; os dias que ainda não aconteceram ficam em branco.')
     shown=[p for p in perfis if not series[p].empty]
     if any(series[p]['cdi_estimado'].astype(bool).any() for p in shown): st.caption('Há dias com CDI estimado (ainda não publicado pelo Banco Central); o valor oficial os substitui nas próximas atualizações.')
     with st.expander('Ver dia a dia em tabela'):

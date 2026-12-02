@@ -1,0 +1,39 @@
+{
+  "descricao": "Dias de semana SEM pregao na B3. Usado apenas no eixo do grafico diario do app (nenhum calculo depende daqui).",
+  "fontes": {
+    "2026": "https://timesbrasil.com.br/minhas-financas/bolsa-de-valores-em-2026-confira-os-feriados-e-dias-sem-negociacao/",
+    "2027": [
+      "https://investnews.com.br/financas/feriados-b3-2027-pregao-bolsa/amp/",
+      "https://investidor10.com.br/noticias/feriados-de-2027-veja-quando-nao-havera-negociacao-na-b3-123957/"
+    ]
+  },
+  "observacao": "Fontes de imprensa que citam a B3 (consultadas em 2026-12-02); o site oficial recusa acesso automatizado. Atualizar uma vez por ano.",
+  "datas": [
+    "2026-01-01",
+    "2026-02-16",
+    "2026-02-17",
+    "2026-04-03",
+    "2026-04-21",
+    "2026-05-01",
+    "2026-06-04",
+    "2026-09-07",
+    "2026-10-12",
+    "2026-11-02",
+    "2026-11-20",
+    "2026-12-24",
+    "2026-12-25",
+    "2026-12-31",
+    "2027-01-01",
+    "2027-02-08",
+    "2027-02-09",
+    "2027-03-26",
+    "2027-04-21",
+    "2027-05-27",
+    "2027-09-07",
+    "2027-10-12",
+    "2027-11-02",
+    "2027-11-15",
+    "2027-12-24",
+    "2027-12-31"
+  ]
+}
