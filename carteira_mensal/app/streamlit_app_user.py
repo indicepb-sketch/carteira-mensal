@@ -437,12 +437,14 @@ def sector_exposure_chart(ex):
     d=ex.copy(); d['setor_exposicao']=d.apply(lambda r:'CDI / Reserva' if is_cdi(r) else str(r.get('setor') or 'Sem setor'),axis=1); d['peso_executavel']=pd.to_numeric(d['peso_executavel'],errors='coerce').fillna(0)
     g=d.groupby('setor_exposicao',as_index=False)['peso_executavel'].sum().sort_values('peso_executavel'); colors=g['setor_exposicao'].map(lambda x:'#16a34a' if x=='CDI / Reserva' else '#2f80ed')
     fig=go.Figure(go.Bar(x=g['peso_executavel'],y=g['setor_exposicao'],orientation='h',marker_color=colors,text=g['peso_executavel'].map(lambda v:f'{v:.1%}'),textposition='auto')); fig.update_layout(height=max(300,42*len(g)),xaxis_tickformat='.0%',template='plotly_dark',showlegend=False,margin=dict(l=10,r=10,t=20,b=20)); return fig
+def cdi_label(value):
+    return 'CDI -' if np.isnan(value) else f'CDI {value*100:+.2f}%'
 def historical_calendar_html(df, open_partial=None):
     months=[(1,'JAN'),(2,'FEV'),(3,'MAR'),(4,'ABR'),(5,'MAI'),(6,'JUN'),(7,'JUL'),(8,'AGO'),(9,'SET'),(10,'OUT'),(11,'NOV'),(12,'DEZ')]
     data=df.copy(); data['mes_dt']=pd.to_datetime(data.get('mes'),errors='coerce'); data=data.dropna(subset=['mes_dt'])
     if data.empty: return ''
     data['ano']=data['mes_dt'].dt.year; data['mes_num']=data['mes_dt'].dt.month
-    for c in ['retorno_modelo','retorno_expost_ibov','alfa']: data[c]=pd.to_numeric(data.get(c),errors='coerce')
+    for c in ['retorno_modelo','retorno_expost_ibov','retorno_cdi_liquido_periodo','alfa']: data[c]=pd.to_numeric(data.get(c),errors='coerce')
     rows={}
     partial_month=str(open_partial.get('mes',''))[:7] if open_partial else ''
     partial_date=pd.to_datetime(partial_month,format='%Y-%m',errors='coerce')
@@ -461,17 +463,18 @@ def historical_calendar_html(df, open_partial=None):
                     cutoff=format_updated_at(first(open_partial,['data_corte_comum','data_avaliacao_parcial']))
                     ibov_txt='-' if np.isnan(ibov) else f'IBOV {ibov*100:+.2f}%'
                     alfa_txt='-' if np.isnan(alfa) else f'{alfa*100:+.2f} p.p.'
-                    cells.append(f'<td data-label="{label}" class="hist-cell partial"><div class="hist-partial-label">PARCIAL</div><div class="hist-ret {rc}">{ret*100:.2f}%</div><div class="hist-ibov {ic}">{ibov_txt}</div><div class="hist-sub {ac}">{alfa_txt}</div><div class="hist-partial-date">até {cutoff}</div></td>')
+                    cdi_txt=cdi_label(platform_cdi_return(first(open_partial,['retorno_cdi_liquido_periodo','retorno_cdi_periodo'])))
+                    cells.append(f'<td data-label="{label}" class="hist-cell partial"><div class="hist-partial-label">PARCIAL</div><div class="hist-ret {rc}">{ret*100:.2f}%</div><div class="hist-ibov {ic}">{ibov_txt}</div><div class="hist-cdi">{cdi_txt}</div><div class="hist-sub {ac}">{alfa_txt}</div><div class="hist-partial-date">até {cutoff}</div></td>')
                     continue
             if row.empty: cells.append(f'<td data-label="{label}" class="empty">-</td>'); continue
             r=row.iloc[0]; ret=fnum(r.get('retorno_modelo')); ibov=fnum(r.get('retorno_expost_ibov')); alfa=fnum(r.get('alfa')); rc='pos' if not np.isnan(ret) and ret>=0 else 'neg'; ic='pos' if not np.isnan(ibov) and ibov>=0 else 'neg'; ac='beat' if not np.isnan(alfa) and alfa>=0 else 'miss' if not np.isnan(alfa) else 'neutral'
             ibov_txt='-' if np.isnan(ibov) else f'IBOV {ibov*100:+.2f}%'
-            cells.append(f'<td data-label="{label}" class="hist-cell"><div class="hist-ret {rc}">{ret*100:.2f}%</div><div class="hist-ibov {ic}">{ibov_txt}</div><div class="hist-sub {ac}">{alfa*100:+.2f} p.p.</div></td>')
+            cells.append(f'<td data-label="{label}" class="hist-cell"><div class="hist-ret {rc}">{ret*100:.2f}%</div><div class="hist-ibov {ic}">{ibov_txt}</div><div class="hist-cdi">{cdi_label(fnum(r.get("retorno_cdi_liquido_periodo")))}</div><div class="hist-sub {ac}">{alfa*100:+.2f} p.p.</div></td>')
         tm=compound(ydf.get('retorno_modelo',pd.Series(dtype=float))); ti=compound(ydf.get('retorno_expost_ibov',pd.Series(dtype=float))); ta=tm-ti if not np.isnan(tm) and not np.isnan(ti) else np.nan; rc='pos' if not np.isnan(tm) and tm>=0 else 'neg'; ic='pos' if not np.isnan(ti) and ti>=0 else 'neg'; ac='beat' if not np.isnan(ta) and ta>=0 else 'miss'
         ti_txt='-' if np.isnan(ti) else f'IBOV {ti*100:+.2f}%'
-        total=f'<td data-label="TOTAL" class="total hist-cell"><div class="hist-ret {rc}">{tm*100:.2f}%</div><div class="hist-ibov {ic}">{ti_txt}</div><div class="hist-sub {ac}">{ta*100:+.2f} p.p.</div></td>'
+        total=f'<td data-label="TOTAL" class="total hist-cell"><div class="hist-ret {rc}">{tm*100:.2f}%</div><div class="hist-ibov {ic}">{ti_txt}</div><div class="hist-cdi">{cdi_label(compound(ydf.get("retorno_cdi_liquido_periodo",pd.Series(dtype=float))))}</div><div class="hist-sub {ac}">{ta*100:+.2f} p.p.</div></td>'
         rows[year]=(cells,total)
-    html=['<div class="hist-card"><div class="hist-title">Rentabilidade Histórica <span class="hist-legend">retorno do modelo · IBOV no mês · diferença vs IBOV em p.p.</span></div><table class="hist-table"><thead><tr><th>ANO</th>']
+    html=['<div class="hist-card"><div class="hist-title">Rentabilidade Histórica <span class="hist-legend">retorno do modelo · IBOV no mês · CDI líquido de IR · diferença vs IBOV em p.p.</span></div><table class="hist-table"><thead><tr><th>ANO</th>']
     html.extend(f'<th>{label}</th>' for _,label in months)
     html.append('<th>TOTAL</th>')
     html.append('</tr></thead><tbody>')
@@ -520,6 +523,7 @@ def css():
     .hist-table .total{background:#20312d}.hist-ret{font-weight:700}
     .hist-table td.partial{background:#1b2926;border:1px solid #3a7663}
     .hist-legend{font-size:.72rem;font-weight:400;color:#aab3b9;margin-left:10px}
+    .hist-cdi{color:#c9b8f2;margin:2px 0}
     .hist-partial-label{color:#8be1bd;font-size:.7rem;font-weight:700}
     .hist-partial-date{color:#b7c1c0;font-size:.72rem;margin-top:5px}
     .hist-ret.pos{color:#7bd8a9}.hist-ret.neg{color:#f0918f}
