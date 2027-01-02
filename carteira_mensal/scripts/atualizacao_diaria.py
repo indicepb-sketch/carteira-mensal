@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from production_registry import activate_month, load_active
 import perfil as profiles
+from calendario_b3 import last_trading_day
 
 EXCEL_DIR = ROOT / "output" / "excel"
 LOG_DIR = ROOT / "output" / "logs"
@@ -86,8 +87,7 @@ def previous_month(month: str) -> str:
 
 def last_weekday_of(month: str) -> str:
     year, mon = month_parts(month)
-    end = pd.Timestamp(year=year, month=mon, day=1) + pd.offsets.MonthEnd(0)
-    return pd.bdate_range(end.replace(day=1), end)[-1].date().isoformat()
+    return last_trading_day(year, mon).date().isoformat()
 
 
 def previous_month_is_closed(month: str, perfil: str | None = None) -> bool:

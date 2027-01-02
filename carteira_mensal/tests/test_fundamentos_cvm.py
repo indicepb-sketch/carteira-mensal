@@ -172,3 +172,35 @@ def test_cvm_download_falls_back_to_a_stale_cache_when_the_network_stays_down(tm
     stale.unlink()
     with pytest.raises(RuntimeError):
         col.download_cvm_zip("ITR", 2026)                                            # sem cache e sem rede: falha explicita
+
+
+def test_ano_corrente_ainda_nao_publicado_e_ignorado_mas_ano_passado_falha(monkeypatch, tmp_path):
+    import io, zipfile
+    from datetime import datetime
+    import pytest
+    import coletor_historico_2025 as col
+
+    ano = datetime.now().year
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        z.writestr("x.csv", "a")
+
+    class Resposta:
+        def __init__(self, codigo):
+            self.status_code, self.content = codigo, buffer.getvalue()
+
+        def raise_for_status(self):
+            pass
+
+    faltando = {ano}
+    monkeypatch.setattr(col, "CVM_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(col, "_CVM_ZIP_CACHE", {})
+    monkeypatch.setattr(col.requests, "get", lambda url, **k: Resposta(404 if any(url.endswith(f"_{a}.zip") for a in faltando) else 200))
+
+    store = col.CVMStore([ano - 1, ano])
+    assert set(store.zips) == {("DFP", ano - 1), ("ITR", ano - 1)}
+
+    faltando.add(ano - 2)
+    monkeypatch.setattr(col, "_CVM_ZIP_CACHE", {})
+    with pytest.raises(col.CVMAnoNaoPublicado):
+        col.CVMStore([ano - 2])

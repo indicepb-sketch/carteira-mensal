@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from portfolio_execution import executable_portfolio, practical_partial_return
 from production_registry import load_active, load_methodology, load_month
 import perfil as profiles
+from calendario_b3 import last_trading_day
 
 EXCEL_DIR = ROOT / "output" / "excel"
 LOG_DIR = ROOT / "output" / "logs"
@@ -341,8 +342,7 @@ def main() -> None:
     requested_date = pd.to_datetime(args.data_avaliacao).normalize() if args.data_avaliacao else pd.Timestamp(datetime.now(ZoneInfo("America/Fortaleza")).date())
     if pd.isna(requested_date):
         raise ValueError("--data-avaliacao deve estar no formato YYYY-MM-DD")
-    calendar_end = (pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)).normalize()
-    last_weekday = pd.bdate_range(pd.Timestamp(year=year, month=month, day=1), calendar_end)[-1].normalize()
+    last_weekday = last_trading_day(year, month)   # ultimo pregao: 31/12 nao tem negociacao
     defensive_tickers = {"CAIXA", "CDI"}
     tickers = [t for t in portfolio["ticker"].astype(str).str.upper().tolist() if t not in defensive_tickers]
 

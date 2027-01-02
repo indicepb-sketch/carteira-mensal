@@ -1087,7 +1087,7 @@ def _build_report(month: str, output: Path | None = None, allow_network: bool = 
     table = model_table(data)
 
     stock_weight = float(table["peso_modelo_total"].sum())
-    cdi_weight = 1.0 - stock_weight
+    cdi_weight = max(0.0, 1.0 - stock_weight)   # a soma dos pesos pode passar de 1 por arredondamento
     ret_by_ticker = ({r["ticker"]: fnum(r["retorno_periodo"]) for _, r in table.iterrows()}
                      if "retorno_periodo" in table else {})
 

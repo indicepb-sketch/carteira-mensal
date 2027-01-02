@@ -41,6 +41,10 @@ def _cvm_cache_max_age_hours(year: int) -> float:
     return 12.0 if int(year) >= datetime.now().year - 1 else 24.0 * 30
 
 
+class CVMAnoNaoPublicado(RuntimeError):
+    """A CVM responde 404: o arquivo anual ainda nao existe."""
+
+
 def download_cvm_zip(kind: str, year: int) -> bytes:
     """Zip da CVM (DFP/ITR) com cache em disco, novas tentativas e, se a rede falhar de vez, o cache vencido em vez de abortar a formacao mensal."""
     url = CVM_BASE.format(kind=kind, lower=kind.lower(), year=year)
@@ -54,6 +58,8 @@ def download_cvm_zip(kind: str, year: int) -> bytes:
     for attempt in range(CVM_RETRIES):
         try:
             response = requests.get(url, timeout=CVM_TIMEOUT, headers=HEADERS)
+            if getattr(response, "status_code", None) == 404 and not path.exists():
+                raise CVMAnoNaoPublicado(f"arquivo ainda nao publicado pela CVM: {url}")
             response.raise_for_status()
             content = response.content
             if not zipfile.is_zipfile(io.BytesIO(content)):
@@ -231,7 +237,14 @@ class CVMStore:
             for year in years:
                 key = (kind, year)
                 if key not in _CVM_ZIP_CACHE:
-                    _CVM_ZIP_CACHE[key] = zipfile.ZipFile(io.BytesIO(download_cvm_zip(kind, year)))
+                    try:
+                        _CVM_ZIP_CACHE[key] = zipfile.ZipFile(io.BytesIO(download_cvm_zip(kind, year)))
+                    except CVMAnoNaoPublicado as exc:
+                        # so o ano corrente (ou futuro) pode ainda nao existir; faltar um ano passado continua sendo erro
+                        if year < datetime.now().year:
+                            raise
+                        print(f"AVISO: {exc}; seguindo sem {kind} {year}.", flush=True)
+                        continue
                 self.zips[key] = _CVM_ZIP_CACHE[key]
 
     def read(self, kind: str, year: int, part: str | None = None) -> pd.DataFrame:
